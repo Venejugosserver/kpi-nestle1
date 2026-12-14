@@ -90,7 +90,7 @@ const MonthlySalesImport = (() => {
       if (values.has(code)) throw new Error("La categoría " + category + " aparece más de una vez en el resumen.");
       values.set(code, { category, ...item });
     }
-    return { values, cutoff: "", count: values.size, detailed: false };
+    return { values, cutoff: "", count: values.size };
   }
 
   function details(rows, header, columns, month) {
@@ -136,7 +136,7 @@ const MonthlySalesImport = (() => {
       const activated = [...customers.values()].filter(customer => customer.invoiced && customer.net > 0.0001).length;
       values.set(code, { category, kilos: Math.round(kilos * 1000) / 1000, activated });
     }
-    return { values, cutoff, count, detailed: true };
+    return { values, cutoff, count };
   }
 
   function analyze(rows, month) {
@@ -145,17 +145,13 @@ const MonthlySalesImport = (() => {
       columns = columnsFor(row);
       return has(columns, "category") && ["kilos", "volume", "negotiations", "activated"].some(field => has(columns, field));
     });
-    if (header === -1) {
-      throw new Error("Incluye los encabezados Categoría y Venta kg o Clientes activados. Para el Reporte General usa los encabezados originales.");
-    }
+    if (header === -1) return null;
     const summarized = ["negotiations", "volume", "activated"].some(field => has(columns, field));
     if (!summarized && !has(columns, "client") && ["document", "provider", "amount", "date"].some(field => has(columns, field))) {
       throw new Error("El reporte de ventas necesita una columna de cliente para calcular las activaciones.");
     }
-    const parsed = !summarized && has(columns, "client") && has(columns, "kilos")
+    return !summarized && has(columns, "client") && has(columns, "kilos")
       ? details(rows, header, columns, month) : summary(rows, header, columns);
-    if (!parsed.count) throw new Error("No hay datos aplicables al período seleccionado.");
-    return parsed;
   }
 
   function sheetRows(sheet) {
@@ -171,5 +167,46 @@ const MonthlySalesImport = (() => {
     return XLSX.utils.sheet_to_json(sheet, { range: { s: range.s, e: edge }, header: 1, raw: true, defval: null });
   }
 
-  return { analyze, key, sheetRows };
+  function fromWorkbook(workbook, month) {
+    const values = new Map();
+    let cutoff = "";
+    let count = 0;
+    let recognized = false;
+    for (const name of workbook.SheetNames) {
+      try {
+        const batch = analyze(sheetRows(workbook.Sheets[name]), month);
+        if (!batch) continue;
+        recognized = true;
+        const sheetKey = key(name);
+        const salesKpi = sheetKey === "kpi" || (sheetKey.startsWith("kpi") && /kilos|kg/.test(sheetKey));
+        const destination = sheetKey.includes("negociacion") ? "negotiations" : salesKpi ? "volume" : "kilos";
+        for (const [code, row] of batch.values) {
+          if (!values.has(code)) values.set(code, { category: row.category });
+          const item = values.get(code);
+          if (destination !== "kilos") {
+            row[destination] ??= row.kilos;
+            row.kilos = null;
+          }
+          for (const field of ["kilos", "negotiations", "volume", "activated"]) {
+            if (row[field] == null) continue;
+            if (item[field] != null && item[field] !== row[field]) {
+              throw new Error("Hay valores distintos para " + row.category + " en varias hojas. Unifica el acumulado de esa categoría.");
+            }
+            item[field] = row[field];
+          }
+        }
+        count += batch.count;
+        if (batch.cutoff > cutoff) cutoff = batch.cutoff;
+      } catch (error) {
+        throw new Error("Hoja «" + name + "». " + error.message);
+      }
+    }
+    if (!recognized) {
+      throw new Error("Incluye los encabezados Categoría y Venta kg o Clientes activados. Para el Reporte General usa los encabezados originales.");
+    }
+    if (!count) throw new Error("No hay datos aplicables al período seleccionado.");
+    return { values, cutoff };
+  }
+
+  return { fromWorkbook, key };
 })();

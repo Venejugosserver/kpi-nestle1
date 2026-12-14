@@ -78,10 +78,13 @@ h1 { margin: 0; font-size: clamp(32px, 4vw, 48px); line-height: 1.06; letter-spa
 .segments { display: flex; gap: 4px; height: 5px; }
 .segments span { background: #ffffff26; flex: 1; border-radius: 3px; }
 .segments span.elapsed { background: var(--mint); }
-.overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 19px; }
+.overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 19px; }
 .metric-card { --accent: #006a57; --soft: #dff4eb; --bar: #239579; text-align: left; min-width: 0; background: var(--white); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 13px; box-shadow: var(--shadow); }
 .metric-card:nth-child(2) { --accent: #235dae; --soft: #e8f1ff; --bar: #5785cf; }
 .metric-card:nth-child(3) { --accent: #68479c; --soft: #f2ebff; --bar: #926ec9; }
+.metric-card:nth-child(4) { --accent: #30566f; --soft: #e7eff4; }
+.metric-card.transfer { display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.transfer-summary { color: var(--muted); font-size: 12px; line-height: 1.4; }
 .metric-card:hover { border-color: var(--accent); }
 .metric-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .metric-top { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 760; }
@@ -166,22 +169,28 @@ dialog li + li { margin-top: 7px; }
 .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 .form-grid label { display: grid; gap: 5px; font-size: 12px; font-weight: 730; min-width: 0; }
 .form-grid input { padding: 8px; width: 100%; background: white; color: var(--ink); border: 1px solid #bdced8; border-radius: 6px; min-width: 0; }
-.import-dialog { width: min(660px, calc(100% - 28px)); }
+.import-panel .sheet-header { align-items: flex-start; }
+.import-body { padding: 0 19px 19px; }
+.import-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 20px; }
+.import-source { padding: 13px; border: 1px solid var(--line); border-radius: 9px; background: #f6f9fa; }
+.import-actions { display: flex; justify-content: flex-end; }
+.import-period { max-width: 240px; }
+.import-status { color: var(--green); font-size: 13px; font-weight: 720; line-height: 1.5; }
 .import-fields { display: grid; gap: 12px; }
 .import-fields label { display: grid; gap: 5px; font-size: 12px; font-weight: 730; }
-.import-fields :is(input, select, textarea) { width: 100%; padding: 8px; border: 1px solid #bdced8; border-radius: 6px; color: var(--ink); background: white; }
+.import-fields :is(input:not(.visually-hidden), textarea) { width: 100%; padding: 8px; border: 1px solid #bdced8; border-radius: 6px; color: var(--ink); background: white; }
 .import-fields textarea { resize: vertical; min-height: 78px; }
 .file-choice { display: flex; align-items: center; gap: 8px; border: 1px solid #bdced8; border-radius: 6px; background: white; padding: 6px; cursor: pointer; }
 .file-choice:focus-within { outline: 3px solid #218a78; outline-offset: 3px; }
 .file-choice strong { flex: none; border-radius: 4px; background: #e3f6ed; color: var(--green); padding: 5px 8px; }
 #import-file-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 550; color: var(--muted); }
-.import-preview { max-height: 200px; border: 1px solid var(--line); border-radius: 7px; }
+.import-preview { max-height: 420px; border: 1px solid var(--line); border-radius: 7px; }
 .import-preview table { min-width: 425px; }
 .import-preview thead th { position: sticky; top: 0; }
 .import-preview td { height: 29px; }
-#import-message { margin-bottom: 8px; }
+#import-message { margin: 15px 0 8px; }
 #import-message.error { color: var(--danger); font-weight: 730; }
-#import-help { margin-top: 0; }
+#import-help { margin: 11px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (min-width: 1500px) { main { padding-top: 42px; } }
@@ -204,7 +213,11 @@ dialog li + li { margin-top: 7px; }
   .hero { grid-template-columns: 1fr; gap: 17px; margin-bottom: 15px; }
   .lead { margin: 8px 0 10px; }
   .calendar { padding-inline: 14px; }
-  .overview { gap: 6px; margin-bottom: 14px; }
+  .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 14px; }
+  .metric-card.transfer { gap: 5px; }
+  .transfer-summary { font-size: 10px; }
+  .import-body { padding-inline: 12px; }
+  .import-columns { grid-template-columns: minmax(0, 1fr); gap: 9px; }
   .metric-card { padding: 8px; }
   .metric-top { gap: 5px; flex-wrap: wrap; font-size: 11px; min-height: 47px; align-content: start; }
   .metric-top .label { order: 2; width: 100%; line-height: 1.15; }
@@ -281,6 +294,10 @@ dialog li + li { margin-top: 7px; }
       <span class="metric-main"><strong></strong><span></span></span>
       <span class="metric-bottom"><span class="metric-rail" aria-hidden="true"><span></span></span><output></output></span>
     </button>
+    <button class="metric-card transfer" type="button" data-tab="import" aria-controls="import-panel">
+      <span class="metric-top"><span class="symbol" aria-hidden="true">↑</span><span class="label">Carga de Excel</span><span class="card-arrow" aria-hidden="true">›</span></span>
+      <span class="transfer-summary">Adjuntar archivo o pegar celdas</span>
+    </button>
   </nav>
   <section class="sheet" id="sheet" aria-labelledby="sheet-title">
     <div class="sheet-header">
@@ -303,6 +320,41 @@ dialog li + li { margin-top: 7px; }
       </div>
     </div>
   </section>
+  <section id="import-panel" class="sheet import-panel" aria-labelledby="import-title" hidden>
+    <div class="sheet-header">
+      <div>
+        <h2 id="import-title">Carga de Excel</h2>
+        <p class="sheet-subtitle">Una sola carga actualiza Negociaciones especiales, KPI en kilos y KPI de activaciones.</p>
+      </div>
+    </div>
+    <div class="import-body">
+      <form id="import-form" class="import-fields">
+        <label class="import-period">Mes a actualizar<input type="month" id="import-month" required min="1900-01" max="2199-12"></label>
+        <div class="import-columns">
+          <div class="import-source">
+            <label>Archivo de Excel (.xlsx)
+              <span class="file-choice"><strong aria-hidden="true">Elegir archivo</strong><span id="import-file-name" aria-hidden="true">Ningún archivo seleccionado</span>
+                <input class="visually-hidden" type="file" id="import-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+              </span>
+            </label>
+            <p id="import-help">Acepta el Reporte General o un resumen con <strong>Categoría</strong>, <strong>Venta kg</strong> y <strong>Clientes activados</strong>. Para separar las ventas, usa <strong>Negociaciones kg</strong> y <strong>KPI kg</strong>.</p>
+          </div>
+          <div class="import-source import-fields">
+            <label>Celdas copiadas de Excel
+              <textarea id="import-text" rows="3" placeholder="Categoría    Venta kg    Clientes activados"></textarea>
+            </label>
+            <div class="import-actions">
+              <button class="button" id="process-text" type="submit" disabled>Procesar celdas</button>
+            </div>
+          </div>
+        </div>
+      </form>
+      <p class="import-status" id="import-message" role="status" hidden></p>
+      <div id="import-preview" class="scroll import-preview" tabindex="0" role="region" aria-label="Resultado de la carga" hidden>
+        <table id="import-table" aria-label="Datos actualizados"></table>
+      </div>
+    </div>
+  </section>
   <footer class="page-footer">
     <span id="save-state" role="status"></span>
     <button type="button" id="method-button">Cómo se calcula</button>
@@ -322,43 +374,6 @@ dialog li + li { margin-top: 7px; }
     <div class="dialog-actions">
       <button class="button" type="button" data-close="calendar-dialog">Cancelar</button>
       <button class="button primary" type="submit">Aplicar</button>
-    </div>
-  </form>
-</dialog>
-<dialog id="import-dialog" class="import-dialog" aria-labelledby="import-title">
-  <form id="import-form">
-    <h2 id="import-title">Cargar ventas y activaciones</h2>
-    <p>Adjunta el Reporte General de ventas o pega un resumen de Excel. Revisa los valores antes de aplicarlos al mes.</p>
-    <div class="import-fields">
-      <div class="form-grid">
-        <label>Mes a actualizar<input type="month" id="import-month" required min="1900-01" max="2199-12"></label>
-        <label>Destino de la columna Venta kg
-          <select id="import-scope">
-            <option value="volume">KPI en kilos</option>
-            <option value="negotiations">Negociaciones especiales</option>
-            <option value="both">Ambos cuadros de kilos</option>
-          </select>
-        </label>
-      </div>
-      <label>Archivo de Excel (.xlsx)
-        <span class="file-choice"><strong aria-hidden="true">Elegir archivo</strong><span id="import-file-name" aria-hidden="true"></span>
-          <input class="visually-hidden" type="file" id="import-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-        </span>
-      </label>
-      <label id="import-sheet-label" hidden>Hoja del archivo<select id="import-sheet"></select></label>
-      <label>Celdas copiadas de Excel
-        <textarea id="import-text" rows="3" placeholder="Categoría    Venta kg    Clientes activados"></textarea>
-      </label>
-      <p id="import-help">Incluye la fila de encabezados. Usa <strong>Negociaciones kg</strong> y <strong>KPI kg</strong> si las ventas de los dos cuadros vienen en columnas separadas.</p>
-    </div>
-    <p id="import-message" role="status" hidden></p>
-    <div id="import-preview" class="scroll import-preview" tabindex="0" role="region" aria-label="Vista previa de la carga" hidden>
-      <table id="import-table" aria-label="Datos que se actualizarán"></table>
-    </div>
-    <div class="dialog-actions">
-      <button class="button" type="button" data-close="import-dialog">Cerrar</button>
-      <button class="button" id="review-import" type="submit">Revisar datos</button>
-      <button class="button primary" id="apply-import" type="button" disabled>Actualizar tablero</button>
     </div>
   </form>
 </dialog>
@@ -672,7 +687,7 @@ function refreshMetrics() {
     volume: kiloStats("volume", timing),
     activation: activityStats(timing)
   };
-  document.querySelectorAll("[data-tab]").forEach(button => {
+  document.querySelectorAll("[data-tab]:not([data-tab=import])").forEach(button => {
     const view = button.dataset.tab;
     const activation = view === "activation";
     const total = metrics[view].total;
@@ -683,6 +698,7 @@ function refreshMetrics() {
     button.querySelector("output").title = "Cumplimiento proyectado frente a la meta";
     button.querySelector(".metric-rail span").style.width = Math.min(100, (forecast ?? 0) * 100) + "%";
   });
+  if (tab === "import") return;
   const active = metrics[tab];
   $("table").querySelectorAll("[data-row]").forEach((row, i) => applyResults(row, active.rows[i]));
   applyResults($("table").tFoot, active.total);
@@ -699,11 +715,25 @@ function render() {
   $("next").disabled = selected === "2199-12";
   document.querySelectorAll("[data-tab]").forEach(button =>
     button.setAttribute("aria-pressed", String(button.dataset.tab === tab)));
+  const loading = tab === "import";
+  $("import-panel").hidden = !loading;
+  $("sheet").hidden = loading;
+  $("edit-button").hidden = loading;
+  if (loading) {
+    const month = demo ? realMonth : selected;
+    if (importMonth.value !== month) {
+      importMonth.value = month;
+      resetImportSource();
+    }
+    refreshMetrics();
+    updateSaveState();
+    return;
+  }
   $("sheet-title").textContent = views[tab].title;
   $("sheet-subtitle").textContent = views[tab].subtitle;
   const marginField = marginFields[tab];
   const margin = report[marginField] ?? 0;
-  $("sheet-tools").innerHTML = '<button class="button" id="open-import" type="button">Cargar Excel</button>' + (marginField
+  $("sheet-tools").innerHTML = (marginField
     ? editing ? '<label class="adjustment">Ajuste' + numberInput(margin, marginField, "Ajuste de cuota (%)") + "%</label>"
       : '<span class="adjustment">Ajuste de cuota +' + percent(margin / 100) + '</span>' : "")
     + (editing ? '<button class="button" id="add-row" type="button">＋ Agregar categoría</button>' : "");
@@ -738,6 +768,7 @@ $("overview").addEventListener("click", event => {
   const button = event.target.closest("[data-tab]");
   if (!button || !formIsValid()) return;
   tab = button.dataset.tab;
+  if (tab === "import") editing = false;
   render();
 });
 $("mode-button").addEventListener("click", () => {
@@ -779,10 +810,6 @@ $("sheet").addEventListener("input", event => {
   refreshMetrics();
 });
 $("sheet").addEventListener("click", event => {
-  if (event.target.closest("#open-import")) {
-    if (formIsValid()) openImportPanel();
-    return;
-  }
   if (!editing) return;
   const remove = event.target.closest("[data-remove]");
   const add = event.target.closest("#add-row");
@@ -857,13 +884,10 @@ $("method-button").addEventListener("click", () => $("method-dialog").showModal(
 document.querySelectorAll("[data-close]").forEach(button =>
   button.addEventListener("click", () => $(button.dataset.close).close()));
 
-const importDialog = $("import-dialog");
 const importForm = $("import-form");
+const importMonth = $("import-month");
 const importFile = $("import-file");
 const importText = $("import-text");
-const importSheet = $("import-sheet");
-let workbook = null;
-let importPlan = null;
 let fileRead = 0;
 
 function importMessage(message = "", error = false) {
@@ -871,62 +895,73 @@ function importMessage(message = "", error = false) {
   $("import-message").hidden = !message;
   $("import-message").classList.toggle("error", error);
 }
-function clearImportPreview() {
-  importPlan = null;
+function clearImportResult() {
   $("import-preview").hidden = true;
-  $("apply-import").disabled = true;
   importMessage();
 }
-function resetWorkbook() {
+function resetImportSource() {
   fileRead++;
-  workbook = null;
-  $("import-file-name").textContent = importFile.files[0]?.name ?? "Ningún archivo seleccionado";
-  $("import-sheet-label").hidden = true;
-  $("review-import").disabled = false;
+  importFile.value = "";
+  importText.value = "";
+  $("import-file-name").textContent = "Ningún archivo seleccionado";
+  $("process-text").disabled = true;
+  clearImportResult();
 }
-function openImportPanel() {
-  importForm.reset();
-  $("import-month").value = demo ? realMonth : selected;
-  if (tab === "negotiations") $("import-scope").value = "negotiations";
-  resetWorkbook();
-  clearImportPreview();
-  importDialog.showModal();
+importMonth.addEventListener("change", resetImportSource);
+
+function showImportError(error) {
+  importMessage(error instanceof ReferenceError ? "No se pudo cargar el lector de Excel. Recarga el tablero." : error.message, true);
 }
 importFile.addEventListener("change", async () => {
-  resetWorkbook();
-  clearImportPreview();
+  const read = ++fileRead;
   const file = importFile.files[0];
-  if (!file) return;
+  const month = importMonth.value;
+  $("import-file-name").textContent = file?.name ?? "Ningún archivo seleccionado";
+  clearImportResult();
+  if (!file || !importMonth.reportValidity()) return;
   importText.value = "";
-  $("review-import").disabled = true;
-  importMessage("Leyendo el archivo…");
-  const read = fileRead;
+  $("process-text").disabled = true;
+  importMessage("Leyendo y actualizando datos…");
   try {
+    if (!/\.xlsx$/i.test(file.name)) throw new Error("Selecciona un archivo .xlsx.");
     const bytes = await file.arrayBuffer();
     if (read !== fileRead) return;
-    if (!/\.xlsx$/i.test(file.name)) throw new Error("Selecciona un archivo .xlsx.");
-    workbook = XLSX.read(bytes, { type: "array", cellDates: true, cellFormula: false, cellHTML: false });
-    if (!workbook.SheetNames.length) throw new Error("El archivo no contiene hojas.");
-    importSheet.replaceChildren(...workbook.SheetNames.map(name => new Option(name, name)));
-    importSheet.value = workbook.SheetNames.find(name => /venta|reporte/i.test(name)) ?? workbook.SheetNames[0];
-    $("import-sheet-label").hidden = workbook.SheetNames.length < 2;
-    importMessage("Archivo listo para revisar.");
+    const source = XLSX.read(bytes, { type: "array", cellDates: true, cellFormula: false, cellHTML: false });
+    applyImportedWorkbook(source, month);
   } catch (error) {
-    workbook = null;
-    importMessage(error instanceof ReferenceError ? "No se pudo cargar el lector de Excel. Recarga el tablero." : error.message, true);
-  } finally {
-    if (read === fileRead) $("review-import").disabled = false;
+    if (read === fileRead) showImportError(error);
   }
 });
-importText.addEventListener("input", () => {
+function updatePastedSource() {
+  fileRead++;
   importFile.value = "";
-  resetWorkbook();
-  clearImportPreview();
+  $("import-file-name").textContent = "Ningún archivo seleccionado";
+  $("process-text").disabled = !importText.value.trim();
+  clearImportResult();
+}
+importText.addEventListener("input", updatePastedSource);
+importText.addEventListener("paste", event => {
+  const contents = event.clipboardData?.getData("text/plain");
+  if (!contents?.trim()) return;
+  event.preventDefault();
+  importText.value = contents;
+  updatePastedSource();
+  importForm.requestSubmit();
 });
-[importSheet, $("import-month"), $("import-scope")].forEach(field =>
-  field.addEventListener("change", clearImportPreview));
+importForm.addEventListener("submit", event => {
+  event.preventDefault();
+  const contents = importText.value.trim();
+  if (!contents || !validMonth(importMonth.value)) return;
+  clearImportResult();
+  try {
+    const source = XLSX.read(contents, { type: "string", raw: true });
+    applyImportedWorkbook(source, importMonth.value);
+  } catch (error) {
+    showImportError(error);
+  }
+});
 
-function matchImportRows(data, current, scope) {
+function matchImportRows(data, current) {
   const preview = new Map();
   const involved = new Set();
   const changes = [];
@@ -937,7 +972,7 @@ function matchImportRows(data, current, scope) {
       const item = data.values.get(code);
       if (!item) continue;
       const value = view === "activation" ? item.activated
-        : item[view] ?? (scope === view || scope === "both" ? item.kilos : null);
+        : item[view] ?? item.kilos;
       if (value == null) continue;
       if (matched.has(code)) throw new Error("Hay más de una fila llamada " + row.name + " en " + views[view].title + ".");
       matched.add(code);
@@ -949,55 +984,35 @@ function matchImportRows(data, current, scope) {
   }
   return { changes, preview, unmatched: data.values.size - involved.size };
 }
-$("import-form").addEventListener("submit", event => {
-  event.preventDefault();
-  clearImportPreview();
-  const month = $("import-month").value;
-  if (!validMonth(month)) return;
-  try {
-    let source = workbook;
-    if (!source && importText.value.trim()) {
-      source = XLSX.read(importText.value, { type: "string", raw: true });
-    }
-    if (!source) throw new Error("Adjunta un Excel o pega las celdas que quieres actualizar.");
-    const sheet = source.Sheets[workbook ? importSheet.value : source.SheetNames[0]];
-    const data = MonthlySalesImport.analyze(MonthlySalesImport.sheetRows(sheet), month);
-    const current = readReport(month);
-    const { changes, preview, unmatched } = matchImportRows(data, current, $("import-scope").value);
-    if (!changes.length) throw new Error("Ninguna categoría con valores coincide con los cuadros seleccionados para ese mes.");
-    const cutoff = data.cutoff && !current.manual ? data.cutoff : "";
-    importPlan = { month, changes, cutoff };
-    $("import-table").innerHTML = '<thead><tr><th scope="col">Categoría</th><th scope="col">Negociaciones kg</th>'
-      + '<th scope="col">KPI kg</th><th scope="col">Clientes activados</th></tr></thead><tbody>'
-      + [...preview.values()].map(item => "<tr><td>" + escapeHTML(item.category) + "</td>"
-        + ["negotiations", "volume", "activation"].map(view => "<td>" + fmt(item[view]) + "</td>").join("") + "</tr>").join("")
-      + "</tbody>";
-    $("import-preview").hidden = false;
-    $("apply-import").disabled = false;
-    let message = fmt(data.count) + " filas aplicables al período. " + fmt(preview.size) + " categorías listas para actualizar.";
-    if (unmatched) message += " " + fmt(unmatched) + " categorías sin destino en los cuadros.";
-    if (cutoff) message += " Corte " + dateFormat.format(parseDate(cutoff)) + ".";
-    if (data.cutoff && current.manual) message += " Se usarán los días hábiles del calendario manual.";
-    importMessage(message);
-  } catch (error) {
-    importMessage(error instanceof ReferenceError ? "No se pudo cargar el lector de Excel. Recarga el tablero." : error.message, true);
-  }
-});
-$("apply-import").addEventListener("click", () => {
-  if (!importPlan) return;
-  const { month, changes, cutoff } = importPlan;
+function applyImportedWorkbook(source, month) {
+  const data = MonthlySalesImport.fromWorkbook(source, month);
+  const current = readReport(month);
+  const { changes, preview, unmatched } = matchImportRows(data, current);
+  if (!changes.length) throw new Error("Ninguna categoría con valores coincide con los cuadros de ese mes.");
+  const cutoff = data.cutoff && !current.manual ? data.cutoff : "";
+
   activateMonth(month);
   for (const { row, field, value } of changes) row[field] = value;
   if (cutoff) report.cutoff = cutoff;
-  tab = changes.some(change => change.view === "volume") ? "volume" : changes[0].view;
   editing = false;
   importNotice = "Carga aplicada y guardada en este navegador.";
   persist();
-  importDialog.close();
-  clearImportPreview();
   render();
-  $("open-import").focus();
-});
+
+  $("import-table").innerHTML = '<thead><tr><th scope="col">Categoría</th><th scope="col">Negociaciones kg</th>'
+    + '<th scope="col">KPI kg</th><th scope="col">Clientes activados</th></tr></thead><tbody>'
+    + [...preview.values()].map(item => "<tr><td>" + escapeHTML(item.category) + "</td>"
+      + ["negotiations", "volume", "activation"].map(view => "<td>" + fmt(item[view]) + "</td>").join("") + "</tr>").join("")
+    + "</tbody>";
+  $("import-preview").hidden = false;
+  const updated = Object.keys(views).filter(view => changes.some(change => change.view === view));
+  let message = fmt(preview.size) + " categorías actualizadas en " + new Intl.ListFormat("es").format(updated.map(view => views[view].title)) + ".";
+  if (unmatched) message += " " + fmt(unmatched) + " categorías del archivo sin destino.";
+  if (cutoff) message += " Corte " + dateFormat.format(parseDate(cutoff)) + ".";
+  if (data.cutoff && current.manual) message += " Se usaron los días hábiles del calendario manual.";
+  if (storageError) message += " Los cambios pueden perderse al cerrar el navegador.";
+  importMessage(message, storageError);
+}
 
 const nameKey = name => name.trim().normalize("NFC").toLocaleLowerCase("es");
 function parseQuotaEntries(params, key) {
@@ -1066,6 +1081,7 @@ window.addEventListener("hashchange", () => {
   if (loadMonthlyInputs()) render();
 });
 loadMonthlyInputs();
+if (new URLSearchParams(location.search).get("pestana") === "carga") tab = "import";
 render();
 </script>
 </body>
