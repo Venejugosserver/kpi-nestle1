@@ -389,7 +389,7 @@ dialog li + li { margin-top: 7px; }
   <div class="dialog-actions"><button class="button primary" type="button" data-close="method-dialog">Entendido</button></div>
 </dialog>
 <script src="vendor/sheetjs-0.20.3.min.js"></script>
-<script src="tablero-carga.js"></script>
+<script src="tablero-carga.js?v=2"></script>
 <script>
 "use strict";
 const targets = [
@@ -985,6 +985,9 @@ function matchImportRows(data, current) {
   return { changes, preview, unmatched: data.values.size - involved.size };
 }
 function applyImportedWorkbook(source, month) {
+  if (typeof MonthlySalesImport === "undefined" || typeof MonthlySalesImport.fromWorkbook !== "function") {
+    throw new Error("El lector de Excel necesita actualizarse. Recarga el tablero y vuelve a adjuntar el archivo.");
+  }
   const data = MonthlySalesImport.fromWorkbook(source, month);
   const current = readReport(month);
   const { changes, preview, unmatched } = matchImportRows(data, current);

@@ -1,6 +1,7 @@
 "use strict";
 
 const MonthlySalesImport = (() => {
+  const headerError = "Incluye los encabezados Categoría y Venta kg o Clientes activados. Para el Reporte General usa los encabezados originales.";
   const aliases = {
     category: ["descrsubcategoría", "subcategoría", "categoría", "línea"],
     kilos: ["kilos", "venta kg", "ventas kg", "kg vendidos", "peso neto", "venta kilos", "venta en kilos"],
@@ -201,12 +202,18 @@ const MonthlySalesImport = (() => {
         throw new Error("Hoja «" + name + "». " + error.message);
       }
     }
-    if (!recognized) {
-      throw new Error("Incluye los encabezados Categoría y Venta kg o Clientes activados. Para el Reporte General usa los encabezados originales.");
-    }
+    if (!recognized) throw new Error(headerError);
     if (!count) throw new Error("No hay datos aplicables al período seleccionado.");
     return { values, cutoff };
   }
 
-  return { fromWorkbook, key };
+  // Las páginas anteriores a la carga de todo el libro siguen leyendo una hoja por vez.
+  function analyzeSheet(rows, month) {
+    const data = analyze(rows, month);
+    if (!data) throw new Error(headerError);
+    if (!data.count) throw new Error("No hay datos aplicables al período seleccionado.");
+    return data;
+  }
+
+  return { fromWorkbook, key, analyze: analyzeSheet, sheetRows };
 })();
