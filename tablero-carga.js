@@ -3,7 +3,7 @@
 const MonthlySalesImport = (() => {
   const headerError = "Incluye los encabezados Categoría y Venta kg o Clientes activados. Para el Reporte General usa los encabezados originales.";
   const aliases = {
-    category: ["descrsubcategoría", "subcategoría", "categoría", "línea"],
+    category: ["descrsubcategoría", "subcategoría", "categoría", "línea", "producto", "descr producto", "descripción producto"],
     kilos: ["kilos", "venta kg", "ventas kg", "kg vendidos", "peso neto", "venta kilos", "venta en kilos"],
     negotiations: ["negociaciones kg", "negociaciones especiales kg", "kg negociaciones"],
     volume: ["kpi kg", "kpi en kilos", "kg kpi", "ventas kpi kg"],
@@ -16,11 +16,23 @@ const MonthlySalesImport = (() => {
     origin: ["factura origen", "documento origen", "número factura origen", "doc origen"],
     provider: ["nombre prov", "proveedor", "nombre proveedor"],
     inventory: ["descr tipo inv", "tipo inventario", "desc tipo inv"],
-    brand: ["descr categoría", "categoría"]
+    brand: ["descr categoría", "categoría"],
+    product: ["descr producto", "descripción producto", "descripción del producto", "nombre producto", "producto", "sku descripción"]
   };
   const key = value => String(value ?? "").normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
   const has = (columns, name) => columns[name] !== -1;
   const text = value => String(value ?? "").trim();
+  const nutririndeName = "NUTRIRINDE 200 GR";
+  const nutririndeKey = key(nutririndeName);
+  const isNutririnde = value => /nutririnde/.test(key(value));
+  function isNutririnde200(value) {
+    if (!isNutririnde(value)) return false;
+    const label = text(value).normalize("NFD").toLowerCase().replace(/\p{M}/gu, "");
+    const weights = [...label.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(kg|kilogramos?|g(?:rs?|ramos?)?)(?=$|[^a-z0-9]|x\s*\d)/g)];
+    return weights.length > 0 && weights.every(([, amount, unit]) =>
+      Number(amount.replace(",", ".")) === (unit.startsWith("k") ? 0.2 : 200));
+  }
+  const activationKey = value => isNutririnde200(value) ? nutririndeKey : key(value);
   const total = value => /^(total(?:general)?|totales|subtotal)$/.test(key(value));
 
   function columnsFor(row) {
@@ -86,7 +98,7 @@ const MonthlySalesImport = (() => {
       if (item.activated != null && (!Number.isSafeInteger(item.activated) || item.activated < 0)) {
         throw new Error("Fila " + line + ". Los clientes activados deben ser un número entero mayor o igual a cero.");
       }
-      const code = key(category);
+      const code = activationKey(category);
       if (!code) continue;
       if (values.has(code)) throw new Error("La categoría " + category + " aparece más de una vez en el resumen.");
       values.set(code, { category, ...item });
@@ -94,8 +106,22 @@ const MonthlySalesImport = (() => {
     return { values, cutoff: "", count: values.size };
   }
 
+  function customerActivation(customers, customer, amount, credit, administrative) {
+    if (credit && !administrative) return;
+    const balance = customers.get(customer) ?? { net: 0, invoiced: false };
+    balance.net += administrative ? -Math.abs(amount ?? 0) : (amount ?? 0);
+    balance.invoiced ||= !credit && amount > 0;
+    customers.set(customer, balance);
+  }
+
+  const activatedCount = customers =>
+    [...customers.values()].filter(customer => customer.invoiced && customer.net > 0.0001).length;
+
   function details(rows, header, columns, month) {
     const values = new Map();
+    const nutririndeCustomers = new Map();
+    let hasIdentifiedNutririnde = false;
+    let hasAmbiguousNutririnde = false;
     let cutoff = "";
     let count = 0;
     for (let index = header + 1; index < rows.length; index++) {
@@ -124,18 +150,23 @@ const MonthlySalesImport = (() => {
       if (!values.has(code)) values.set(code, { category, kilos: 0, customers: new Map() });
       const entry = values.get(code);
       if (!administrative) entry.kilos += credit ? -Math.abs(kilos ?? 0) : (kilos ?? 0);
-      if (!credit || administrative) {
-        const customer = client + "/" + branch;
-        const balance = entry.customers.get(customer) ?? { net: 0, invoiced: false };
-        balance.net += administrative ? -Math.abs(amount ?? 0) : (amount ?? 0);
-        balance.invoiced ||= !credit && amount > 0;
-        entry.customers.set(customer, balance);
-      }
+      const customer = client + "/" + branch;
+      customerActivation(entry.customers, customer, amount, credit, administrative);
+      const product = text(row[columns.product]);
+      const nutririnde200 = isNutririnde200(product || category);
+      hasIdentifiedNutririnde ||= isNutririnde(product) || nutririnde200;
+      hasAmbiguousNutririnde ||= !product && isNutririnde(category) && !nutririnde200;
+      if (nutririnde200) customerActivation(nutririndeCustomers, customer, amount, credit, administrative);
       count++;
     }
     for (const [code, { category, kilos, customers }] of values) {
-      const activated = [...customers.values()].filter(customer => customer.invoiced && customer.net > 0.0001).length;
+      const activated = code === nutririndeKey ? null : activatedCount(customers);
       values.set(code, { category, kilos: Math.round(kilos * 1000) / 1000, activated });
+    }
+    if (hasIdentifiedNutririnde && !hasAmbiguousNutririnde) {
+      values.set(nutririndeKey, {
+        ...values.get(nutririndeKey), category: nutririndeName, activated: activatedCount(nutririndeCustomers)
+      });
     }
     return { values, cutoff, count };
   }
@@ -215,5 +246,5 @@ const MonthlySalesImport = (() => {
     return data;
   }
 
-  return { fromWorkbook, key, analyze: analyzeSheet, sheetRows };
+  return { fromWorkbook, key, activationKey, analyze: analyzeSheet, sheetRows };
 })();

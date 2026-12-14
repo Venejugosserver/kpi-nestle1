@@ -389,13 +389,15 @@ dialog li + li { margin-top: 7px; }
   <div class="dialog-actions"><button class="button primary" type="button" data-close="method-dialog">Entendido</button></div>
 </dialog>
 <script src="vendor/sheetjs-0.20.3.min.js"></script>
-<script src="tablero-carga.js?v=2"></script>
+<script src="tablero-carga.js?v=3"></script>
 <script>
 "use strict";
+const nutririndeTarget = ["NUTRIRINDE 200 GR", 10];
 const targets = [
   ["Caldos", 75], ["Sopas", 75], ["Sazonadores", 50], ["La Campesina", 40],
   ["Cerelac", 40], ["Nestum", 30], ["Colados", 20], ["Nestea", 30],
-  ["Galletas", 70, "confites"], ["Chocolates", 80, "confites"], ["Leche condensada", 25]
+  ["Galletas", 70, "confites"], ["Chocolates", 80, "confites"], ["Leche condensada", 25],
+  nutririndeTarget
 ];
 const bases = { nestle: "Total Nestlé", ab: "A&B", confites: "Confites" };
 const marginFields = { negotiations: "margin", volume: "volumeMargin" };
@@ -429,7 +431,8 @@ function newReport() {
     clients: { nestle: null, ab: null, confites: null },
     negotiations: [kiloRow()],
     volume: ["Caldos", "Sopas", "Cerelac", "Nestum"].map(name => kiloRow(name)),
-    activation: defaultActivity()
+    activation: defaultActivity(),
+    nutririnde200Configured: true
   };
 }
 function exampleReport() {
@@ -448,7 +451,7 @@ function exampleReport() {
     kiloRow("Cerelac", 3500, 1510), kiloRow("Nestum", 1800, 850)
   ];
   report.activation = report.activation.map((row, i) => ({
-    ...row, actual: [170, 144, 135, 80, 78, 64, 51, 56, 128, 150, 43][i]
+    ...row, actual: [170, 144, 135, 80, 78, 64, 51, 56, 128, 150, 43][i] ?? null
   }));
   return report;
 }
@@ -468,12 +471,28 @@ function writeStorage(key, value) {
     storageError = true;
   }
 }
+function configureNutririnde(data) {
+  const [name, target] = nutririndeTarget;
+  const getKey = typeof MonthlySalesImport === "undefined" ? null : MonthlySalesImport.activationKey;
+  const existing = data.activation.find(row => getKey
+    ? getKey(row.name) === getKey(name)
+    : row.name.trim().toUpperCase() === name);
+  if (existing) Object.assign(existing, { name, target, base: "ab" });
+  else data.activation.push({ name, target, base: "ab", actual: null });
+  data.nutririnde200Configured = true;
+}
+
 const reports = new Map();
 function readReport(month) {
   if (!reports.has(month)) {
     const saved = readStorage(month);
     try {
-      reports.set(month, saved ? JSON.parse(saved) ?? newReport() : newReport());
+      const data = saved ? JSON.parse(saved) ?? newReport() : newReport();
+      if (!data.nutririnde200Configured) {
+        configureNutririnde(data);
+        writeStorage(month, JSON.stringify(data));
+      }
+      reports.set(month, data);
     } catch {
       reports.set(month, newReport());
       storageError = true;
@@ -968,7 +987,7 @@ function matchImportRows(data, current) {
   for (const [view, field] of [["negotiations", "sales"], ["volume", "sales"], ["activation", "actual"]]) {
     const matched = new Set();
     for (const row of current[view]) {
-      const code = MonthlySalesImport.key(row.name);
+      const code = view === "activation" ? MonthlySalesImport.activationKey(row.name) : MonthlySalesImport.key(row.name);
       const item = data.values.get(code);
       if (!item) continue;
       const value = view === "activation" ? item.activated
@@ -985,7 +1004,8 @@ function matchImportRows(data, current) {
   return { changes, preview, unmatched: data.values.size - involved.size };
 }
 function applyImportedWorkbook(source, month) {
-  if (typeof MonthlySalesImport === "undefined" || typeof MonthlySalesImport.fromWorkbook !== "function") {
+  if (typeof MonthlySalesImport === "undefined" || typeof MonthlySalesImport.fromWorkbook !== "function"
+      || typeof MonthlySalesImport.activationKey !== "function") {
     throw new Error("El lector de Excel necesita actualizarse. Recarga el tablero y vuelve a adjuntar el archivo.");
   }
   const data = MonthlySalesImport.fromWorkbook(source, month);
@@ -1011,6 +1031,10 @@ function applyImportedWorkbook(source, month) {
   const updated = Object.keys(views).filter(view => changes.some(change => change.view === view));
   let message = fmt(preview.size) + " categorías actualizadas en " + new Intl.ListFormat("es").format(updated.map(view => views[view].title)) + ".";
   if (unmatched) message += " " + fmt(unmatched) + " categorías del archivo sin destino.";
+  const productKey = MonthlySalesImport.activationKey(nutririndeTarget[0]);
+  if (current.activation.some(row => MonthlySalesImport.activationKey(row.name) === productKey) && data.values.get(productKey)?.activated == null) {
+    message += " Para cargar NUTRIRINDE 200 GR, usa la descripción del producto o una fila con sus clientes activados.";
+  }
   if (cutoff) message += " Corte " + dateFormat.format(parseDate(cutoff)) + ".";
   if (data.cutoff && current.manual) message += " Se usaron los días hábiles del calendario manual.";
   if (storageError) message += " Los cambios pueden perderse al cerrar el navegador.";
@@ -1084,7 +1108,9 @@ window.addEventListener("hashchange", () => {
   if (loadMonthlyInputs()) render();
 });
 loadMonthlyInputs();
-if (new URLSearchParams(location.search).get("pestana") === "carga") tab = "import";
+const initialPanel = new URLSearchParams(location.search).get("pestana");
+if (initialPanel === "carga") tab = "import";
+if (initialPanel === "activaciones") tab = "activation";
 render();
 </script>
 </body>
