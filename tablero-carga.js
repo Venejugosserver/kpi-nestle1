@@ -25,14 +25,15 @@ const MonthlySalesImport = (() => {
   const nutririndeName = "NUTRIRINDE 200 GR";
   const nutririndeKey = key(nutririndeName);
   const isNutririnde = value => /nutririnde/.test(key(value));
-  function isNutririnde200(value) {
-    if (!isNutririnde(value)) return false;
+  function nutririndePresentation(value) {
+    if (!isNutririnde(value)) return null;
     const label = text(value).normalize("NFD").toLowerCase().replace(/\p{M}/gu, "");
     const weights = [...label.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(kg|kilogramos?|g(?:rs?|ramos?)?)(?=$|[^a-z0-9]|x\s*\d)/g)];
-    return weights.length > 0 && weights.every(([, amount, unit]) =>
+    if (!weights.length) return null;
+    return weights.every(([, amount, unit]) =>
       Number(amount.replace(",", ".")) === (unit.startsWith("k") ? 0.2 : 200));
   }
-  const activationKey = value => isNutririnde200(value) ? nutririndeKey : key(value);
+  const activationKey = value => nutririndePresentation(value) ? nutririndeKey : key(value);
   const total = value => /^(total(?:general)?|totales|subtotal)$/.test(key(value));
 
   function columnsFor(row) {
@@ -153,10 +154,11 @@ const MonthlySalesImport = (() => {
       const customer = client + "/" + branch;
       customerActivation(entry.customers, customer, amount, credit, administrative);
       const product = text(row[columns.product]);
-      const nutririnde200 = isNutririnde200(product || category);
-      hasIdentifiedNutririnde ||= isNutririnde(product) || nutririnde200;
-      hasAmbiguousNutririnde ||= !product && isNutririnde(category) && !nutririnde200;
-      if (nutririnde200) customerActivation(nutririndeCustomers, customer, amount, credit, administrative);
+      const label = product || category;
+      const presentation = nutririndePresentation(label);
+      hasIdentifiedNutririnde ||= presentation !== null;
+      hasAmbiguousNutririnde ||= presentation === null && isNutririnde(label);
+      if (presentation) customerActivation(nutririndeCustomers, customer, amount, credit, administrative);
       count++;
     }
     for (const [code, { category, kilos, customers }] of values) {
