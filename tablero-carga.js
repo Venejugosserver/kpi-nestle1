@@ -1,0 +1,175 @@
+"use strict";
+
+const MonthlySalesImport = (() => {
+  const aliases = {
+    category: ["descrsubcategoría", "subcategoría", "categoría", "línea"],
+    kilos: ["kilos", "venta kg", "ventas kg", "kg vendidos", "peso neto", "venta kilos", "venta en kilos"],
+    negotiations: ["negociaciones kg", "negociaciones especiales kg", "kg negociaciones"],
+    volume: ["kpi kg", "kpi en kilos", "kg kpi", "ventas kpi kg"],
+    activated: ["activados", "clientes activados", "clientes activos", "activaciones"],
+    client: ["código cliente", "cod cliente", "id cliente", "ruc cliente", "rif cliente", "rif", "ruc", "cédula", "cliente"],
+    branch: ["código direc cliente", "cod direc cliente", "código dirección cliente", "código dirección", "sucursal"],
+    date: ["fecha factura", "fecha"],
+    amount: ["precio total", "total con iva", "monto", "importe"],
+    document: ["número factura", "documento", "nro documento", "tipo documento"],
+    origin: ["factura origen", "documento origen", "número factura origen", "doc origen"],
+    provider: ["nombre prov", "proveedor", "nombre proveedor"],
+    inventory: ["descr tipo inv", "tipo inventario", "desc tipo inv"],
+    brand: ["descr categoría", "categoría"]
+  };
+  const key = value => String(value ?? "").normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const has = (columns, name) => columns[name] !== -1;
+  const text = value => String(value ?? "").trim();
+  const total = value => /^(total(?:general)?|totales|subtotal)$/.test(key(value));
+
+  function columnsFor(row) {
+    const headers = row.map(key);
+    return Object.fromEntries(Object.entries(aliases).map(([field, names]) =>
+      [field, names.map(key).map(name => headers.indexOf(name)).find(index => index !== -1) ?? -1]));
+  }
+
+  function numeric(value, field, line) {
+    if (text(value) === "") return null;
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    let normalized = text(value).replace(/\s/g, "");
+    if (normalized.includes(",")) {
+      normalized = normalized.lastIndexOf(",") > normalized.lastIndexOf(".")
+        ? normalized.replace(/\./g, "").replace(",", ".")
+        : normalized.replace(/,/g, "");
+    } else if (/^-?\d{1,3}(?:\.\d{3})+$/.test(normalized)) {
+      normalized = normalized.replace(/\./g, "");
+    }
+    if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(normalized) || !Number.isFinite(Number(normalized))) {
+      throw new Error("Fila " + line + ". Revisa el valor de " + field + ".");
+    }
+    return Number(normalized);
+  }
+
+  function fileDate(value) {
+    let parts;
+    if (value instanceof Date && !Number.isNaN(value.getTime())) {
+      parts = [value.getFullYear(), value.getMonth() + 1, value.getDate()];
+    } else if (typeof value === "number") {
+      const excel = XLSX.SSF.parse_date_code(value);
+      if (excel) parts = [excel.y, excel.m, excel.d];
+    } else {
+      const date = text(value).split(/[T ]/, 1)[0].split(/[/-]/).map(Number);
+      if (date.length === 3 && date.every(Number.isInteger)) {
+        parts = date[0] > 31 ? date : [date[2] < 100 ? 2000 + date[2] : date[2], date[1], date[0]];
+      }
+    }
+    if (!parts) return null;
+    const [year, month, day] = parts;
+    const check = new Date(Date.UTC(year, month - 1, day));
+    return check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day
+      ? parts.map(part => String(part).padStart(2, "0")).join("-") : null;
+  }
+
+  function isNestle(row, columns) {
+    const source = ["provider", "inventory", "brand"]
+      .filter(field => columns[field] !== columns.category)
+      .map(field => key(row[columns[field]])).filter(Boolean);
+    return !source.length || source.some(value => value.includes("nestl"));
+  }
+
+  function summary(rows, header, columns) {
+    const values = new Map();
+    for (let index = header + 1; index < rows.length; index++) {
+      const row = rows[index];
+      const category = text(row[columns.category]);
+      if (!category || total(category)) continue;
+      const line = index + 1;
+      const item = Object.fromEntries(["kilos", "volume", "negotiations", "activated"].map(field =>
+        [field, numeric(row[columns[field]], field === "activated" ? "clientes activados" : "kilos", line)]));
+      if (Object.values(item).every(value => value == null)) continue;
+      if (item.activated != null && (!Number.isSafeInteger(item.activated) || item.activated < 0)) {
+        throw new Error("Fila " + line + ". Los clientes activados deben ser un número entero mayor o igual a cero.");
+      }
+      const code = key(category);
+      if (!code) continue;
+      if (values.has(code)) throw new Error("La categoría " + category + " aparece más de una vez en el resumen.");
+      values.set(code, { category, ...item });
+    }
+    return { values, cutoff: "", count: values.size, detailed: false };
+  }
+
+  function details(rows, header, columns, month) {
+    const values = new Map();
+    let cutoff = "";
+    let count = 0;
+    for (let index = header + 1; index < rows.length; index++) {
+      const row = rows[index];
+      const category = text(row[columns.category]);
+      if (!category || total(category) || !isNestle(row, columns)) continue;
+      const code = key(category);
+      if (!code) continue;
+      const line = index + 1;
+      if (has(columns, "date")) {
+        const date = fileDate(row[columns.date]);
+        if (!date) throw new Error("Fila " + line + ". La fecha de factura no es válida.");
+        if (!date.startsWith(month + "-")) continue;
+        if (date > cutoff) cutoff = date;
+      }
+      const kilos = numeric(row[columns.kilos], "kilos", line);
+      const amount = has(columns, "amount") ? numeric(row[columns.amount], "monto", line) : kilos;
+      if (kilos == null && amount == null) continue;
+      const client = key(row[columns.client]);
+      if (!client) throw new Error("Fila " + line + ". Falta el código o nombre del cliente.");
+      const branchCode = key(row[columns.branch]);
+      const branch = String(Number(branchCode) || branchCode || 1);
+      const document = text(row[columns.document]).toUpperCase();
+      const credit = /^N[CD]/.test(document);
+      const administrative = credit && (/^(NCTESO|NCADM|NCTES|NCA)/.test(document) || !text(row[columns.origin]));
+      if (!values.has(code)) values.set(code, { category, kilos: 0, customers: new Map() });
+      const entry = values.get(code);
+      if (!administrative) entry.kilos += credit ? -Math.abs(kilos ?? 0) : (kilos ?? 0);
+      if (!credit || administrative) {
+        const customer = client + "/" + branch;
+        const balance = entry.customers.get(customer) ?? { net: 0, invoiced: false };
+        balance.net += administrative ? -Math.abs(amount ?? 0) : (amount ?? 0);
+        balance.invoiced ||= !credit && amount > 0;
+        entry.customers.set(customer, balance);
+      }
+      count++;
+    }
+    for (const [code, { category, kilos, customers }] of values) {
+      const activated = [...customers.values()].filter(customer => customer.invoiced && customer.net > 0.0001).length;
+      values.set(code, { category, kilos: Math.round(kilos * 1000) / 1000, activated });
+    }
+    return { values, cutoff, count, detailed: true };
+  }
+
+  function analyze(rows, month) {
+    let columns;
+    const header = rows.findIndex(row => {
+      columns = columnsFor(row);
+      return has(columns, "category") && ["kilos", "volume", "negotiations", "activated"].some(field => has(columns, field));
+    });
+    if (header === -1) {
+      throw new Error("Incluye los encabezados Categoría y Venta kg o Clientes activados. Para el Reporte General usa los encabezados originales.");
+    }
+    const summarized = ["negotiations", "volume", "activated"].some(field => has(columns, field));
+    if (!summarized && !has(columns, "client") && ["document", "provider", "amount", "date"].some(field => has(columns, field))) {
+      throw new Error("El reporte de ventas necesita una columna de cliente para calcular las activaciones.");
+    }
+    const parsed = !summarized && has(columns, "client") && has(columns, "kilos")
+      ? details(rows, header, columns, month) : summary(rows, header, columns);
+    if (!parsed.count) throw new Error("No hay datos aplicables al período seleccionado.");
+    return parsed;
+  }
+
+  function sheetRows(sheet) {
+    const cells = Object.keys(sheet).filter(address => !address.startsWith("!"));
+    if (!cells.length) return [];
+    const range = XLSX.utils.decode_range(sheet["!ref"] || "A1");
+    const edge = { r: 0, c: 0 };
+    for (const address of cells) {
+      const cell = XLSX.utils.decode_cell(address);
+      edge.r = Math.max(edge.r, cell.r);
+      edge.c = Math.max(edge.c, cell.c);
+    }
+    return XLSX.utils.sheet_to_json(sheet, { range: { s: range.s, e: edge }, header: 1, raw: true, defval: null });
+  }
+
+  return { analyze, key, sheetRows };
+})();
