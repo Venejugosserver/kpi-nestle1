@@ -785,6 +785,40 @@ $("method-button").addEventListener("click", () => $("method-dialog").showModal(
 document.querySelectorAll("[data-close]").forEach(button =>
   button.addEventListener("click", () => $(button.dataset.close).close()));
 
+function loadNegotiationQuotas() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const month = params.get("mes");
+  const entries = params.getAll("cuota").map(entry => entry.split("|"));
+  if (!validMonth(month) || entries.length === 0 || entries.some(([name, quota, extra]) =>
+    extra !== undefined || !name.trim() || name.length > 80 || !quota?.trim()
+      || !Number.isFinite(Number(quota)) || Number(quota) < 0)) return;
+
+  const nameKey = name => name.trim().normalize("NFC").toLocaleLowerCase("es");
+  if (new Set(entries.map(([name]) => nameKey(name))).size !== entries.length) return;
+
+  activateMonth(month);
+  tab = "negotiations";
+  editing = false;
+  const batch = JSON.stringify(entries.map(([name, quota]) => [nameKey(name), Number(quota)]));
+  const imports = report.negotiationImports ?? [];
+  if (!imports.includes(batch)) {
+    report.negotiations = report.negotiations.filter(isActive);
+    for (const [name, quota] of entries) {
+      const current = report.negotiations.find(row => nameKey(row.name) === nameKey(name));
+      if (current) current.quota = Number(quota);
+      else report.negotiations.push(kiloRow(name.trim(), Number(quota)));
+    }
+    report.margin = 2;
+    report.negotiationImports = [...imports, batch];
+    persist();
+  }
+  if (!storageError) history.replaceState(null, "", location.pathname + location.search);
+  return true;
+}
+window.addEventListener("hashchange", () => {
+  if (loadNegotiationQuotas()) render();
+});
+loadNegotiationQuotas();
 render();
 </script>
 </body>
