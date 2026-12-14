@@ -310,7 +310,7 @@ dialog li + li { margin-top: 7px; }
   <ul>
     <li><strong>Proyección al cierre.</strong> Divide el acumulado entre los días hábiles transcurridos y multiplícalo por los días hábiles del mes.</li>
     <li><strong>Negociaciones.</strong> La cuota ajustada suma el margen a la cuota base. Los porcentajes y faltantes se miden contra la cuota ajustada. El margen inicial es 2 % y se puede editar.</li>
-    <li><strong>KPI en kilos.</strong> Los porcentajes y faltantes se miden contra la cuota cargada. En ambos cuadros de kilos, la meta diaria divide el faltante actual entre los días hábiles restantes.</li>
+    <li><strong>KPI en kilos.</strong> Los porcentajes y faltantes se miden contra la cuota ajustada. En ambos cuadros de kilos, la meta diaria divide el faltante actual entre los días hábiles restantes.</li>
     <li><strong>Activaciones.</strong> La meta es la base seleccionada multiplicada por el objetivo, redondeada al entero más cercano. El porcentaje de activación usa la base de clientes. El color de la proyección compara los clientes proyectados con la meta. Los totales suman activaciones por categoría.</li>
     <li><strong>Campos vacíos.</strong> Se muestran con un guion. Registra cero si confirmaste que el acumulado fue cero. Las proyecciones requieren días transcurridos y el cumplimiento total requiere datos completos.</li>
   </ul>
@@ -324,9 +324,10 @@ const targets = [
   ["Galletas", 70, "confites"], ["Chocolates", 80, "confites"], ["Leche condensada", 25]
 ];
 const bases = { nestle: "Total Nestlé", ab: "A&B", confites: "Confites" };
+const marginFields = { negotiations: "margin", volume: "volumeMargin" };
 const views = {
   negotiations: { title: "Negociaciones especiales", subtitle: "Cuotas y ventas de las negociaciones comerciales.", unit: "kg vendidos" },
-  volume: { title: "KPI en kilos", subtitle: "Seguimiento del volumen facturado frente a la cuota.", unit: "kg vendidos" },
+  volume: { title: "KPI en kilos", subtitle: "Seguimiento del volumen facturado frente a la cuota ajustada.", unit: "kg vendidos" },
   activation: { title: "KPI de activaciones", subtitle: "Cobertura por categoría y proyección de clientes al cierre.", unit: "activaciones" }
 };
 const numberFormat = new Intl.NumberFormat("es-VE", { maximumFractionDigits: 2, useGrouping: true });
@@ -350,9 +351,10 @@ const defaultActivity = () => targets.map(([name, target, base = "ab"]) => ({ na
 const kiloRow = (name = "", quota = null, sales = null) => ({ name, quota, sales });
 function newReport() {
   return {
-    cutoff: "", manual: null, margin: 2,
+    cutoff: "", manual: null, margin: 2, volumeMargin: 2,
     clients: { nestle: null, ab: null, confites: null },
-    negotiations: [kiloRow()], volume: [kiloRow("A&B"), kiloRow("Confites")],
+    negotiations: [kiloRow()],
+    volume: ["Caldos", "Sopas", "Cerelac", "Nestum"].map(name => kiloRow(name)),
     activation: defaultActivity()
   };
 }
@@ -367,7 +369,10 @@ function exampleReport() {
     kiloRow("Cerelac", 1180, 181), kiloRow("Galletas", 1071, 142),
     kiloRow("Chocolates", 690, 450)
   ];
-  report.volume = [kiloRow("A&B", 9500, 3960), kiloRow("Confites", 5500, 2540)];
+  report.volume = [
+    kiloRow("Caldos", 5400, 2300), kiloRow("Sopas", 4300, 1840),
+    kiloRow("Cerelac", 3500, 1510), kiloRow("Nestum", 1800, 850)
+  ];
   report.activation = report.activation.map((row, i) => ({
     ...row, actual: [170, 144, 135, 80, 78, 64, 51, 56, 128, 150, 43][i]
   }));
@@ -465,8 +470,9 @@ function kiloMetrics(quota, goal, sales, timing) {
   };
 }
 function kiloStats(view, timing) {
+  const multiplier = 1 + (report[marginFields[view]] ?? 0) / 100;
   const rows = report[view].map(row => kiloMetrics(
-    row.quota, row.quota == null ? null : row.quota * (view === "negotiations" ? 1 + report.margin / 100 : 1),
+    row.quota, row.quota == null ? null : row.quota * multiplier,
     row.sales, timing
   ));
   const used = rows.filter((_, i) => isActive(report[view][i]));
@@ -536,15 +542,14 @@ function calculatedCell(key) {
   return '<td data-result="' + key + '"></td>';
 }
 function kiloTable() {
-  const adjusted = tab === "negotiations";
-  const heads = ["Categoría", "Cuota kg", ...(adjusted ? ["Cuota ajustada kg"] : []),
+  const heads = ["Categoría", "Cuota kg", "Cuota ajustada kg",
     "Venta kg", "% logrado", "Kg faltantes", "Kg proy.", "% proy.", "Kg proy. faltantes", "Meta diaria kg"];
   const rows = report[tab].map((row, index) => '<tr data-row="' + index + '">'
     + nameCell(row, index) + fieldCell(row, "quota", "Cuota en kilos", index)
-    + (adjusted ? calculatedCell("goal") : "") + fieldCell(row, "sales", "Venta en kilos", index, { current: true })
+    + calculatedCell("goal") + fieldCell(row, "sales", "Venta en kilos", index, { current: true })
     + ["achieved", "missing", "projected", "projectedRatio", "projectedGap", "daily"].map(calculatedCell).join("")
     + removeCell(index) + "</tr>").join("");
-  const totalCols = ["quota", ...(adjusted ? ["goal"] : []), "sales", "achieved", "missing",
+  const totalCols = ["quota", "goal", "sales", "achieved", "missing",
     "projected", "projectedRatio", "projectedGap", "daily"];
   const empty = tab === "negotiations" ? "Agrega las categorías de tus negociaciones para cargar sus cuotas y ventas."
     : "Agrega una categoría para cargar su cuota y venta.";
@@ -635,9 +640,11 @@ function render() {
     button.setAttribute("aria-pressed", String(button.dataset.tab === tab)));
   $("sheet-title").textContent = views[tab].title;
   $("sheet-subtitle").textContent = views[tab].subtitle;
-  $("sheet-tools").innerHTML = (tab === "negotiations"
-    ? editing ? '<label class="adjustment">Ajuste' + numberInput(report.margin, "margin", "Ajuste de cuota (%)") + "%</label>"
-      : '<span class="adjustment">Ajuste de cuota +' + percent(report.margin / 100) + '</span>' : "")
+  const marginField = marginFields[tab];
+  const margin = report[marginField] ?? 0;
+  $("sheet-tools").innerHTML = (marginField
+    ? editing ? '<label class="adjustment">Ajuste' + numberInput(margin, marginField, "Ajuste de cuota (%)") + "%</label>"
+      : '<span class="adjustment">Ajuste de cuota +' + percent(margin / 100) + '</span>' : "")
     + (editing ? '<button class="button" id="add-row" type="button">＋ Agregar categoría</button>' : "");
   $("clients").hidden = tab !== "activation";
   $("clients").innerHTML = tab === "activation" ? Object.entries(bases).map(([key, label]) => {
@@ -650,7 +657,7 @@ function render() {
   $("table").innerHTML = tab === "activation" ? activityTable() : kiloTable();
   $("sheet-note").textContent = tab === "activation"
     ? "El % proyectado usa la base de clientes. Su color indica cumplimiento frente a la meta."
-    : "El % proyectado compara el cierre estimado con la cuota del mes.";
+    : "El % proyectado compara el cierre estimado con la cuota ajustada del mes.";
   refreshMetrics();
   updateSaveState();
 }
@@ -704,8 +711,8 @@ $("sheet").addEventListener("input", event => {
     report[tab][Number(row.dataset.row)][field] = value;
   } else if (field.startsWith("client-")) {
     report.clients[field.slice(7)] = value;
-  } else if (field === "margin") {
-    report.margin = value ?? 0;
+  } else if (field === marginFields[tab]) {
+    report[field] = value ?? 0;
   }
   persist();
   refreshMetrics();
@@ -785,40 +792,73 @@ $("method-button").addEventListener("click", () => $("method-dialog").showModal(
 document.querySelectorAll("[data-close]").forEach(button =>
   button.addEventListener("click", () => $(button.dataset.close).close()));
 
-function loadNegotiationQuotas() {
+const nameKey = name => name.trim().normalize("NFC").toLocaleLowerCase("es");
+function parseQuotaEntries(params, key) {
+  const entries = params.getAll(key).map(entry => entry.split("|"));
+  if (entries.some(([name, quota, extra]) =>
+    extra !== undefined || !name.trim() || name.length > 80 || !quota?.trim()
+      || !Number.isFinite(Number(quota)) || Number(quota) < 0)) return null;
+  if (new Set(entries.map(([name]) => nameKey(name))).size !== entries.length) return null;
+  return entries.map(([name, quota]) => [name.trim(), Number(quota)]);
+}
+function applyQuotaBatch(view, entries, historyField) {
+  if (entries.length === 0) return;
+  const batch = JSON.stringify(entries.map(([name, quota]) => [nameKey(name), quota]));
+  const imports = report[historyField] ?? [];
+  if (imports.includes(batch)) return;
+  const obsoleteVolumeRows = ["a&b", "confites"];
+  report[view] = report[view].filter(row => isActive(row)
+    && (view !== "volume" || !obsoleteVolumeRows.includes(nameKey(row.name))));
+  for (const [name, quota] of entries) {
+    const current = report[view].find(row => nameKey(row.name) === nameKey(name));
+    if (current) current.quota = quota;
+    else report[view].push(kiloRow(name, quota));
+  }
+  report[marginFields[view]] = 2;
+  report[historyField] = [...imports, batch];
+}
+function applyClientBases(clients) {
+  if (!clients) return;
+  const batch = JSON.stringify(clients);
+  const imports = report.activationImports ?? [];
+  if (imports.includes(batch)) return;
+  report.clients = clients;
+  const categoryBases = new Map(targets.map(([name, , base = "ab"]) => [nameKey(name), base]));
+  for (const row of report.activation) {
+    const base = categoryBases.get(nameKey(row.name));
+    if (base) row.base = base;
+  }
+  report.activationImports = [...imports, batch];
+}
+function loadMonthlyInputs() {
   const params = new URLSearchParams(location.hash.slice(1));
   const month = params.get("mes");
-  const entries = params.getAll("cuota").map(entry => entry.split("|"));
-  if (!validMonth(month) || entries.length === 0 || entries.some(([name, quota, extra]) =>
-    extra !== undefined || !name.trim() || name.length > 80 || !quota?.trim()
-      || !Number.isFinite(Number(quota)) || Number(quota) < 0)) return;
-
-  const nameKey = name => name.trim().normalize("NFC").toLocaleLowerCase("es");
-  if (new Set(entries.map(([name]) => nameKey(name))).size !== entries.length) return;
+  const negotiations = parseQuotaEntries(params, "cuota");
+  const volume = parseQuotaEntries(params, "cuotaKpi");
+  const clientKeys = Object.keys(bases);
+  const hasClients = clientKeys.some(key => params.has(key));
+  const clients = hasClients ? Object.fromEntries(clientKeys.map(key => {
+    const value = params.get(key);
+    return [key, value?.trim() ? Number(value) : NaN];
+  })) : null;
+  if (!validMonth(month) || !negotiations || !volume) return;
+  if (clients && Object.values(clients).some(value => !Number.isSafeInteger(value) || value < 0)) return;
+  if (!negotiations.length && !volume.length && !clients) return;
 
   activateMonth(month);
-  tab = "negotiations";
+  tab = volume.length ? "volume" : clients ? "activation" : "negotiations";
   editing = false;
-  const batch = JSON.stringify(entries.map(([name, quota]) => [nameKey(name), Number(quota)]));
-  const imports = report.negotiationImports ?? [];
-  if (!imports.includes(batch)) {
-    report.negotiations = report.negotiations.filter(isActive);
-    for (const [name, quota] of entries) {
-      const current = report.negotiations.find(row => nameKey(row.name) === nameKey(name));
-      if (current) current.quota = Number(quota);
-      else report.negotiations.push(kiloRow(name.trim(), Number(quota)));
-    }
-    report.margin = 2;
-    report.negotiationImports = [...imports, batch];
-    persist();
-  }
+  applyQuotaBatch("negotiations", negotiations, "negotiationImports");
+  applyQuotaBatch("volume", volume, "volumeImports");
+  applyClientBases(clients);
+  persist();
   if (!storageError) history.replaceState(null, "", location.pathname + location.search);
   return true;
 }
 window.addEventListener("hashchange", () => {
-  if (loadNegotiationQuotas()) render();
+  if (loadMonthlyInputs()) render();
 });
-loadNegotiationQuotas();
+loadMonthlyInputs();
 render();
 </script>
 </body>
