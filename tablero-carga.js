@@ -28,7 +28,7 @@ const MonthlySalesImport = (() => {
   function nutririndePresentation(value) {
     if (!isNutririnde(value)) return null;
     const label = text(value).normalize("NFD").toLowerCase().replace(/\p{M}/gu, "");
-    const weights = [...label.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(kg|kilogramos?|g(?:rs?|ramos?)?)(?=$|[^a-z0-9]|x\s*\d)/g)];
+    const weights = [...label.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(kg|kilogramos?|gve|g(?:rs?|ramos?)?)(?=$|[^a-z0-9]|x\s*\d)/g)];
     if (!weights.length) return null;
     return weights.every(([, amount, unit]) =>
       Number(amount.replace(",", ".")) === (unit.startsWith("k") ? 0.2 : 200));
